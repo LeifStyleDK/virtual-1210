@@ -1,0 +1,40 @@
+name: Assemble original Virtual 1210 3D model
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.transfer/READY'
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble and verify the original GLB
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f .transfer/READY
+          mkdir -p models
+          cat .transfer/model.part*.txt | tr -d '[:space:]' | base64 --decode > models/SL1210_MK2_split.glb
+          test "$(git hash-object models/SL1210_MK2_split.glb)" = "1facbac191c7fc0e844e79d7e8cc11a6c56e029b"
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          b = Path("models/SL1210_MK2_split.glb").read_bytes()
+          assert b[:4] == b"glTF", "Invalid GLB header"
+          assert struct.unpack_from("<I", b, 8)[0] == len(b), "GLB length mismatch"
+          print("Validated GLB", len(b), "bytes")
+          PY
+      - name: Commit GLB and remove temporary encoded parts
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add models/SL1210_MK2_split.glb
+          git rm -r .transfer
+          git commit -m "Restore original Technics SL-1210MK2 V4 model"
+          git push
