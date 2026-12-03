@@ -1,16 +1,7 @@
 name: Deploy Virtual 1210 public preview
 
+# Pages must first be enabled via repository Settings > Pages.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'index.html'
-      - 'app.js'
-      - 'style.css'
-      - 'assets/**'
-      - 'models/**'
-      - 'previews/**'
-      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 permissions:
