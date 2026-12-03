@@ -58,24 +58,27 @@ const lightRig=new THREE.Group();scene.add(lightRig);
 const labLights=Array.from({length:5},()=>{const l=new THREE.PointLight(0xffffff,0,0,2);lightRig.add(l);return l;});
 const lightMarker=new THREE.Mesh(new THREE.SphereGeometry(.025,16,12),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false}));
 lightMarker.renderOrder=100;lightRig.add(lightMarker);
-const labState={angle:90,distance:70,size:30,intensity:100,hue:28,white:true,marker:true,overlays:false};
+const labState={angle:90,azimuth:0,distance:70,size:30,intensity:100,hue:28,white:true,marker:true,overlays:false};
 function updateLightLab(){
  const angle=labState.angle*Math.PI/180;
  const radius=.28+labState.distance/100*1.6;
  const x=Math.cos(angle)*radius;
  const y=.18+Math.sin(angle)*radius;
- const z=.05;
+ const azimuth=labState.azimuth*Math.PI/180;
+ const horizontal=x;
+ const lightX=Math.cos(azimuth)*horizontal;
+ const z=Math.sin(azimuth)*horizontal;
  const color=new THREE.Color(labState.white?0xffffff:0xffffff);
  if(!labState.white)color.setHSL(labState.hue/360,1,.5);
  const spread=.005+labState.size/100*.27;
  const total=labState.intensity/100*38;
  labLights.forEach((light,i)=>{
    const offset=(i-2)/2;
-   light.position.set(PIVOT_RECORD.x+x+offset*spread,y,z+offset*spread*.22);
+   light.position.set(PIVOT_RECORD.x+lightX+offset*spread*Math.cos(azimuth),y,z+offset*spread*Math.sin(azimuth));
    light.color.copy(color);
    light.intensity=total/5;
  });
- lightMarker.position.set(PIVOT_RECORD.x+x,y,z);
+ lightMarker.position.set(PIVOT_RECORD.x+lightX,y,z);
  lightMarker.material.color.copy(color);
  lightMarker.visible=labState.marker;
  if(reflectionA)reflectionA.visible=labState.overlays;
@@ -321,17 +324,17 @@ applyBumpSettings();
 
 // V4.3 Light Lab controls and local browser presets.
 const labControls={
- angle:$('#labAngle'),distance:$('#labDistance'),size:$('#labSize'),
+ angle:$('#labAngle'),azimuth:$('#labAzimuth'),distance:$('#labDistance'),size:$('#labSize'),
  intensity:$('#labIntensity'),hue:$('#labHue')
 };
 const labOutputs={
- angle:$('#labAngleValue'),distance:$('#labDistanceValue'),size:$('#labSizeValue'),
+ angle:$('#labAngleValue'),azimuth:$('#labAzimuthValue'),distance:$('#labDistanceValue'),size:$('#labSizeValue'),
  intensity:$('#labIntensityValue'),hue:$('#labHueValue')
 };
 function renderLabControls(){
  for(const [key,input] of Object.entries(labControls)){
    input.value=labState[key];
-   labOutputs[key].textContent=labState[key]+(key==='angle'||key==='hue'?'°':'%');
+   labOutputs[key].textContent=labState[key]+(key==='angle'||key==='azimuth'||key==='hue'?'°':'%');
  }
  $('#labWhite').checked=labState.white;
  $('#labMarker').checked=labState.marker;
@@ -346,7 +349,7 @@ for(const [key,id] of [['white','labWhite'],['marker','labMarker'],['overlays','
  $('#'+id).addEventListener('change',e=>{labState[key]=e.target.checked;renderLabControls();});
 }
 $('#labReset').addEventListener('click',()=>{
- Object.assign(labState,{angle:90,distance:70,size:30,intensity:100,hue:28,white:true,marker:true,overlays:false});
+ Object.assign(labState,{angle:90,azimuth:0,distance:70,size:30,intensity:100,hue:28,white:true,marker:true,overlays:false});
  renderLabControls();
  $('#labStatus').textContent='Standardindstillinger gendannet.';
 });
@@ -360,7 +363,7 @@ $('#labLoad').addEventListener('click',()=>{
   const raw=localStorage.getItem(presetKey);
   if(!raw){$('#labStatus').textContent='Ingen gemte indstillinger i denne browser.';return;}
   const stored=JSON.parse(raw);
-  for(const key of ['angle','distance','size','intensity','hue']){
+  for(const key of ['angle','azimuth','distance','size','intensity','hue']){
    if(Number.isFinite(stored[key]))labState[key]=THREE.MathUtils.clamp(stored[key],Number(labControls[key].min),Number(labControls[key].max));
   }
   for(const key of ['white','marker','overlays'])if(typeof stored[key]==='boolean')labState[key]=stored[key];
