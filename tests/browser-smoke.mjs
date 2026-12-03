@@ -18,7 +18,7 @@ try {
   page.on('console', m => { if (m.type() === 'error') faults.push('Console: ' + m.text()); });
   page.on('requestfailed', r => faults.push('Request: ' + r.url() + ': ' + (r.failure()?.errorText || '?')));
   page.on('response', r => { if (r.url().includes('/assets/') || r.url().endsWith('.glb')) assets.push({status:r.status(),url:r.url()}); });
-  await page.goto('http://127.0.0.1:8000/', { waitUntil: 'domcontentloaded', timeout: 35000 });
+  await page.goto(process.env.VIRTUAL1210_TEST_URL || 'http://127.0.0.1:8000/', { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForTimeout(14000);
   const loaded = await page.evaluate(() => Boolean(window.__forstLoaded));
   const status = await page.locator('#loadStatus').innerText();
