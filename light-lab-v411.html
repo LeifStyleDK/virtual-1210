@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#101016" />
+  <title>Virtual 1210 · Light Lab V4.11</title>
+  <meta name="description" content="Virtual 1210 — interaktiv 3D-pladespiller. Ét track, én vinyl, 33⅓ RPM." />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">{
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }</script>
+<style>#cameraHelp{font-size:12px;line-height:1.55;color:#d9d4e5;background:#24232e;border:1px solid #49445d;border-radius:9px;padding:10px 12px;margin:10px 0}</style></head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div>
+        <p class="eyebrow">VIRTUAL 1210 <span class="sep">/</span> INTERACTIVE TURNTABLE</p>
+        <h1>Virtual 1210</h1>
+        <p class="subtitle">One track. One vinyl. · 3D-afspiller</p>
+      </div>
+      <span class="build">V4.11 <span class="dot">●</span> LIGHT LAB</span>
+    </header>
+    <section class="bump-panel" style="padding:16px;margin:12px 0;background:#191922;border:1px solid #49445d;border-radius:12px;color:#eee"><strong>Vinyl bumpmap – lokal test</strong><p style="margin:8px 0">Vælg din originale PNG (eller ZIP-filen udpakket). Filen indlæses kun i browseren, ikke på serveren.</p><input type="file" id="bumpInput" accept="image/png,image/webp,image/jpeg" style="max-width:100%;margin:8px 0"><label style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">Bumpstyrke <input type="range" id="bumpStrength" min="0" max="2" step="0.005" value="0.25"><output id="bumpValue">0.250</output></label><label style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0">Kontrastforstærkning <input type="range" id="bumpContrast" min="1" max="4" step="1" value="2"><output id="contrastValue">2×</output></label><label style="display:block;margin:10px 0"><input type="checkbox" id="bumpToggle" checked> Bumpmap slået til</label><p id="bumpStatus" style="font-size:13px;color:#c4c0cf">Venter på PNG. Vælg filen og prøv 0 kontra 2 i bumpstyrke, mens du ser pladen i 3D.</p></section><section class="bump-panel" style="padding:18px;margin:12px 0;background:#191922;border:1px solid #49445d;border-radius:12px;color:#eee"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 style="margin:0 0 8px;font-size:19px">LIGHT LAB · V4.11</h2><button id="labCollapse" type="button" class="pill">Skjul Light Lab</button></div><div id="labPanelBody"><p style="font-size:13px;color:#c4c0cf;margin:0 0 16px">To uafhængige, sammenhængende rektangulære arealyskilder. De giver fysisk beregnede spejlrefleksioner i vinylmaterialet.</p><div style="display:grid;gap:14px"><section style="padding:15px;background:#22222e;border:1px solid #49445d;border-radius:10px"><h3 style="margin:0 0 12px">Lyskilde 1</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px"><label>Position i bue <output id="lab1angleValue" style="float:right">90°</output><input id="lab1angle" type="range" min="0" max="180" value="90" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Retning rundt om pladen <output id="lab1azimuthValue" style="float:right">0°</output><input id="lab1azimuth" type="range" min="0" max="360" value="0" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Lampens orientering · radial → tangent <output id="lab1orientationValue" style="float:right">90°</output><input id="lab1orientation" type="range" min="0" max="90" value="90" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Afstand <output id="lab1distanceValue" style="float:right">70%</output><input id="lab1distance" type="range" min="10" max="100" value="70" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Lyskildens størrelse <output id="lab1sizeValue" style="float:right">30%</output><input id="lab1size" type="range" min="1" max="100" value="30" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Lysstyrke <output id="lab1intensityValue" style="float:right">100%</output><input id="lab1intensity" type="range" min="0" max="200" value="100" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Lysfarve <output id="lab1hueValue" style="float:right">28°</output><input id="lab1hue" type="range" min="0" max="360" value="28" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Hvid kernes radius <output id="lab1highlightRadiusValue" style="float:right">35%</output><input id="lab1highlightRadius" type="range" min="0" max="100" value="35" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Kernens kanthårdhed <output id="lab1highlightHardnessValue" style="float:right">65%</output><input id="lab1highlightHardness" type="range" min="0" max="100" value="65" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Hvid kernes intensitet <output id="lab1highlightIntensityValue" style="float:right">100%</output><input id="lab1highlightIntensity" type="range" min="0" max="200" value="100" step="1" style="width:100%;accent-color:#e4b96b"></label></div><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px"><label><input id="lab1enabled" type="checkbox" checked> Tændt</label><label><input id="lab1white" type="checkbox" checked> Hvidt lys</label><label><input id="lab1marker" type="checkbox" checked> Vis markør</label><span id="lab1Swatch" style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#fff;border:1px solid #aaa"></span></div></section><section style="padding:15px;background:#22222e;border:1px solid #49445d;border-radius:10px"><h3 style="margin:0 0 12px">Lyskilde 2</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px"><label>Position i bue <output id="lab2angleValue" style="float:right">90°</output><input id="lab2angle" type="range" min="0" max="180" value="90" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Retning rundt om pladen <output id="lab2azimuthValue" style="float:right">0°</output><input id="lab2azimuth" type="range" min="0" max="360" value="135" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Lampens orientering · radial → tangent <output id="lab2orientationValue" style="float:right">90°</output><input id="lab2orientation" type="range" min="0" max="90" value="90" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Afstand <output id="lab2distanceValue" style="float:right">70%</output><input id="lab2distance" type="range" min="10" max="100" value="70" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Lyskildens størrelse <output id="lab2sizeValue" style="float:right">30%</output><input id="lab2size" type="range" min="1" max="100" value="30" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Lysstyrke <output id="lab2intensityValue" style="float:right">100%</output><input id="lab2intensity" type="range" min="0" max="200" value="100" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Lysfarve <output id="lab2hueValue" style="float:right">28°</output><input id="lab2hue" type="range" min="0" max="360" value="28" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Hvid kernes radius <output id="lab2highlightRadiusValue" style="float:right">35%</output><input id="lab2highlightRadius" type="range" min="0" max="100" value="35" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Kernens kanthårdhed <output id="lab2highlightHardnessValue" style="float:right">65%</output><input id="lab2highlightHardness" type="range" min="0" max="100" value="65" step="1" style="width:100%;accent-color:#e4b96b"></label><label>Hvid kernes intensitet <output id="lab2highlightIntensityValue" style="float:right">100%</output><input id="lab2highlightIntensity" type="range" min="0" max="200" value="100" step="1" style="width:100%;accent-color:#e4b96b"></label></div><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px"><label><input id="lab2enabled" type="checkbox" checked> Tændt</label><label><input id="lab2white" type="checkbox" checked> Hvidt lys</label><label><input id="lab2marker" type="checkbox" checked> Vis markør</label><span id="lab2Swatch" style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#fff;border:1px solid #aaa"></span></div></section></div><label style="display:flex;align-items:center;gap:10px;margin:14px 0;padding:12px;border:1px solid #e4b96b;border-radius:10px;background:#282432"><input id="labSymmetry" type="checkbox" style="width:20px;height:20px"><strong>Symmetry Mode · spejl lyskilderne</strong><small style="opacity:.8">Farverne er uafhængige</small></label><label style="display:block;margin:14px 0"><input id="labOverlays" type="checkbox"> Vis gamle neon-overlays</label><section style="padding:15px;background:#22222e;border:1px solid #49445d;border-radius:10px"><h3 style="margin:0 0 12px">Vinylmateriale</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px"><label>Roughness <output id="matroughnessValue" style="float:right">0.05</output><input id="matroughness" type="range" min="0" max="1" step="0.01" value="0.045" style="width:100%;accent-color:#e4b96b"></label><label>Metalness <output id="matmetalnessValue" style="float:right">0.00</output><input id="matmetalness" type="range" min="0" max="1" step="0.01" value="0" style="width:100%;accent-color:#e4b96b"></label><label>Clearcoat <output id="matclearcoatValue" style="float:right">1.00</output><input id="matclearcoat" type="range" min="0" max="1" step="0.01" value="1" style="width:100%;accent-color:#e4b96b"></label><label>Clearcoat roughness <output id="matclearcoatRoughnessValue" style="float:right">0.03</output><input id="matclearcoatRoughness" type="range" min="0" max="1" step="0.01" value="0.025" style="width:100%;accent-color:#e4b96b"></label></div><button id="matReset" type="button" class="pill" style="margin-top:12px">Nulstil vinylmateriale</button></section><section style="margin-top:14px;padding:15px;background:#22222e;border:1px solid #49445d;border-radius:10px"><h3 style="margin:0 0 8px">Stroboskop · placeringstest</h3><p style="font-size:12px;color:#c4c0cf">Kalibrér glødens centrum mod den faktiske lampe. Indstillingerne er endnu ikke knyttet til modellens lampemesh.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px"><label>Vandret position<output id="strobexValue" style="float:right">-0.65</output><input id="strobex" type="range" min="-0.9" max="0.9" step="0.01" value="-0.65" style="width:100%"></label><label>Dybdeposition<output id="strobezValue" style="float:right">0.30</output><input id="strobez" type="range" min="-0.9" max="0.9" step="0.01" value="0.3" style="width:100%"></label><label>Glødens diameter<output id="strobediameterValue" style="float:right">0.20</output><input id="strobediameter" type="range" min="0.04" max="0.5" step="0.01" value="0.2" style="width:100%"></label><label>Glødens styrke<output id="strobeopacityValue" style="float:right">0.65</output><input id="strobeopacity" type="range" min="0" max="1" step="0.01" value="0.65" style="width:100%"></label></div></section><h3 style="margin:16px 0 8px">Sammenlign indstillinger</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px"><div style="display:flex;gap:6px;align-items:center"><strong style="min-width:65px">Setting 1</strong><button id="setting1Save" type="button" class="pill">Gem</button><button id="setting1Load" type="button" class="pill">Hent</button></div><div style="display:flex;gap:6px;align-items:center"><strong style="min-width:65px">Setting 2</strong><button id="setting2Save" type="button" class="pill">Gem</button><button id="setting2Load" type="button" class="pill">Hent</button></div><div style="display:flex;gap:6px;align-items:center"><strong style="min-width:65px">Setting 3</strong><button id="setting3Save" type="button" class="pill">Gem</button><button id="setting3Load" type="button" class="pill">Hent</button></div></div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px"><button id="labSave" type="button" class="pill">Gem indstillinger</button><button id="labLoad" type="button" class="pill">Hent gemte</button><button id="labReset" type="button" class="pill">Nulstil alt</button></div><p id="labStatus" style="font-size:13px;color:#c4c0cf;margin:10px 0 0">Vælg din bumpmap-PNG ovenfor og eksperimentér med materialet.</p></div></section>
+<div id="cameraHelp">3D-kamera: <strong>Venstre museknap</strong> drejer · <strong>Højre museknap</strong> flytter · <strong>Musehjul</strong> zoomer · <strong>Dobbeltklik</strong> fokuserer på en detalje · <strong>Nulstil kamera</strong> vender tilbage til start. Kamerapositionen huskes ved skift mellem visninger.</div><section class="layout" aria-label="3D-afspiller">
+      <div class="scene-wrap">
+        <div class="viewport" id="viewport" aria-label="3D-pladespilleren">
+          <img class="fallback" id="fallback" src="./previews/poster.jpg" alt="Forhåndsvisning af SL-1210MK2-pladespilleren" />
+          <div class="canvas-target" id="canvasTarget"></div>
+          <span class="corner-tag" id="viewTag">SET OVENFRA · ORTOGRAFISK</span>
+          <span class="loading" id="loadStatus" role="status">Klargør 3D …</span>
+        </div>
+        <div class="under-scene">
+          <div class="view-actions">
+            <button type="button" class="pill on" id="cameraTop">Direkte ovenfra</button>
+            <button type="button" class="pill" id="camera3D">Undersøg 3D</button><button type="button" class="pill" id="cameraReset">Nulstil 3D-kamera</button>
+          </div>
+          <p class="smallhint">Den oprindelige 3D-model · ingen nye AI-tegnede mekaniske dele</p>
+        </div>
+      </div>
+      <div class="player">
+        <p class="eyebrow">THE RECORD</p>
+        <h2 id="trackTitle">One fine day</h2>
+        <p class="artist" id="trackArtist">DEMO <span>·</span> 33⅓ RPM</p>
+        <div class="timeline">
+          <div class="time-labels"><span id="currentTime">0:00</span><span id="duration">3:00</span></div>
+          <input type="range" id="seek" min="0" max="180" step="0.1" value="0" aria-label="Spol i nummeret" />
+        </div>
+        <div class="transport">
+          <button type="button" id="prev" class="smallbtn" aria-label="Forrige nummer"> <span aria-hidden="true">⏮</span> </button>
+          <button type="button" id="play" class="playbtn" aria-label="Afspil"><span id="playIcon" aria-hidden="true">▶</span></button>
+          <button type="button" id="next" class="smallbtn" aria-label="Næste nummer"><span aria-hidden="true">⏭</span></button>
+        </div>
+        <p class="playback-status" id="playbackStatus">Visuel demo uden lyd · vælg lydfiler nedenfor</p>
+        <label class="upload" for="audioFiles"><span aria-hidden="true">♫</span> Tilføj dine egne tracks <input id="audioFiles" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" multiple /></label>
+        <div class="track-list" id="trackList" aria-label="Numre"><button type="button" class="track active" data-demo="1">01 <span>One fine day <small>Demo · 3:00 uden lyd</small></span><span class="track-arrow">●</span></button></div>
+        <div class="notes"><b>Sådan er animationen opbygget</b><p>Plade og label roterer ved 33⅓ RPM. Tonearmen bevæger sig efter afspilningstiden. Neonrefleksionerne følger ikke pladens rotation, men pulserer svagt med dens omdrejninger. Stroboskopprikkerne ses gennem en fast rød lyszone.</p></div>
+      </div>
+    </section>
+    <footer>Arbejdsprototype · Grafik og animation er ikke endeligt godkendt. 3D-model: <a href="https://sketchfab.com/3d-models/technics-sl-1210mk2-41f8370f7899443488a9263de55601c0" target="_blank" rel="noopener noreferrer">Technics SL-1210MK2 af Geug (Sketchfab)</a>, licenseret under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Kildemodellen er konverteret til GLB, opdelt i animerbare dele og udvidet med FORST-grafik. Geug er ikke tilknyttet projektet.</footer>
+  </main>
+  <audio id="audio" preload="metadata"></audio>
+  <script>
+    // If JavaScript or the CDN is blocked by an in-app file preview,
+    // keep the real image visible instead of rendering a black rectangle.
+    window.__forstLoaded = false;
+    window.setTimeout(() => {
+      if (!window.__forstLoaded) {
+        const s=document.getElementById('loadStatus');
+        if (s) s.textContent='Forhåndsvisning · interaktiv 3D kræver Safari/Chrome via en webadresse';
+      }
+    }, 10000);
+  </script>
+  <style>
+details.lab-fold{border:1px solid #49445d;border-radius:10px;margin:10px 0;background:#22222e;color:#eee}
+details.lab-fold>summary{cursor:pointer;list-style:none;padding:13px 15px;font-weight:650;display:flex;justify-content:space-between;align-items:center}
+details.lab-fold>summary::-webkit-details-marker{display:none}
+details.lab-fold>summary::after{content:"＋";color:#e4b96b;font-size:18px}
+details.lab-fold[open]>summary::after{content:"−"}
+details.lab-fold>.fold-content{padding:0 12px 12px}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+ // Wrap existing functional sections; do not rebuild their controls or IDs.
+ const panels=[...document.querySelectorAll('section')];
+ panels.forEach(section=>{
+  const heading=section.querySelector(':scope > h3');
+  if(!heading)return;
+  const title=heading.textContent.trim();
+  if(!/^(Lyskilde [12]|Vinylmateriale|Stroboskop)/.test(title))return;
+  const fold=document.createElement('details');fold.className='lab-fold';
+  fold.open=/^Lyskilde 1/.test(title);
+  const summary=document.createElement('summary');summary.textContent=title;
+  const body=document.createElement('div');body.className='fold-content';
+  section.parentNode.insertBefore(fold,section);fold.append(summary,body);body.appendChild(section);
+  heading.style.display='none';
+  section.style.border='0';section.style.background='transparent';section.style.padding='0';
+ });
+ const bump=document.querySelector('section.bump-panel');
+ if(bump){
+  const fold=document.createElement('details');fold.className='lab-fold';fold.open=false;
+  const summary=document.createElement('summary');summary.textContent='Vinyl bumpmap';
+  const body=document.createElement('div');body.className='fold-content';
+  bump.parentNode.insertBefore(fold,bump);fold.append(summary,body);body.appendChild(bump);
+  bump.style.background='transparent';bump.style.border='0';bump.style.padding='0';
+ }
+ const heading=[...document.querySelectorAll('#labPanelBody h3')].find(x=>x.textContent.includes('Sammenlign indstillinger'));
+ if(heading){
+  const fold=document.createElement('details');fold.className='lab-fold';
+  const summary=document.createElement('summary');summary.textContent='Gem og sammenlign indstillinger';
+  const body=document.createElement('div');body.className='fold-content';
+  heading.parentNode.insertBefore(fold,heading);fold.append(summary,body);
+  let node=fold.nextSibling;
+  while(node){const next=node.nextSibling;body.appendChild(node);node=next;}
+  heading.remove();
+ }
+});
+</script>
+<section id="clubEnvPanel" style="padding:15px;margin:12px 0;border:1px solid #625875;border-radius:12px;background:#1a1823;color:#f5eefc">
+ <h3 style="margin:0 0 10px">360° Club Environment Map · V4.11</h3>
+ <p style="font-size:13px;line-height:1.5">Vælg <strong>virtual1210_club_environment_2048.png</strong>. Kortet omsættes til en PMREM-refleksion på vinylmaterialet. Du kan sammenligne med det eksisterende Light Lab-miljø.</p>
+ <label style="display:block;margin:10px 0">Indlæs 360° PNG <input id="clubEnvFile" type="file" accept="image/png,image/jpeg,image/webp" style="display:block;margin-top:8px;max-width:100%"></label>
+ <label style="display:block;margin:10px 0"><input id="clubEnvEnabled" type="checkbox"> Brug Club Environment Map</label>
+ <label style="display:block;margin:10px 0">Refleksionsstyrke <output id="clubEnvIntensityValue">2.00×</output><input id="clubEnvIntensity" type="range" min="0" max="8" step=".05" value="2" style="display:block;width:100%"></label>
+ <p id="clubEnvStatus" style="font-size:12px;opacity:.85">Indlæs PNG for at aktivere klubmiljøet.</p>
+ </section>
+<script type="module" src="./light-lab-v411.js?v=411"></script>
+</body>
+</html>
