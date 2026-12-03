@@ -1,0 +1,445 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// Virtual 1210 – technical 3D prototype.
+// Source 3D mesh groups are preserved from the user's Sketchfab DAE export.
+// Each rotating part is controlled by one pivot, not by guessing from screenshots.
+
+const $=s=>document.querySelector(s);
+const viewport=$('#viewport'),canvasTarget=$('#canvasTarget'),loadStatus=$('#loadStatus');
+const audio=$('#audio'),seek=$('#seek'),playBtn=$('#play'),playIcon=$('#playIcon');
+const title=$('#trackTitle'),artist=$('#trackArtist'),clock=$('#currentTime'),durationEl=$('#duration');
+const info=$('#playbackStatus'),trackList=$('#trackList');
+const viewTag=$('#viewTag'),topBtn=$('#cameraTop'),threeBtn=$('#camera3D');
+const TWO_PI=Math.PI*2, RPM=100/3;
+const PIVOT_RECORD={x:-0.217,z:0},PIVOT_ARM={x:0.679,z:-0.374};
+const ANGLE_OUTER=-.40,ANGLE_INNER=-.78;
+const DEMO_DURATION=180;
+let splitModel, platterPivot, armPivot, reflectionA, reflectionB, strobeBlur, strobeDots;
+let vinylMaterial=null, currentBump=null;
+let isPlaying=false, isDemo=true, demoElapsed=0, elapsed=0, displayAngle=0, totalRotation=0;
+let tracks=[], selectedIndex=-1, objectURLs=[];
+let lastFrame=performance.now(),inspect=false, interactiveReady=false;
+
+// Fail safely if the viewer is opened where WebGL is unavailable.
+const canvasTest=document.createElement('canvas');
+if (!canvasTest.getContext('webgl2') && !canvasTest.getContext('webgl')) {
+  loadStatus.textContent='Denne browser tillader ikke WebGL. Det statiske billede vises i stedet.';
+  throw new Error('WebGL unavailable');
+}
+const scene=new THREE.Scene();
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.22;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,2));
+renderer.setClearColor(0x080910,0);
+canvasTarget.appendChild(renderer.domElement);
+renderer.domElement.style.touchAction='pan-y';
+
+const camTop=new THREE.OrthographicCamera(-1.3,1.3,1.0,-1.0,0.01,100);
+camTop.position.set(0,4.2,0.00001);camTop.up.set(0,0,-1);camTop.lookAt(0,0,0);
+const camInspect=new THREE.PerspectiveCamera(42,1,.01,100);
+camInspect.position.set(2.4,2.4,2.7);camInspect.up.set(0,1,0);camInspect.lookAt(0,0,0);
+let activeCam=camTop;
+const orbit=new OrbitControls(activeCam,renderer.domElement);
+orbit.target.set(0,0,0);
+orbit.enableRotate=false; orbit.enablePan=false; orbit.enableDamping=true;orbit.dampingFactor=.075;orbit.zoomToCursor=true;orbit.enableZoom=true;orbit.enablePan=true;orbit.screenSpacePanning=true;orbit.minZoom=.65;orbit.maxZoom=5;orbit.minDistance=.3;orbit.maxDistance=8;orbit.maxPolarAngle=Math.PI*.49;
+
+scene.add(new THREE.AmbientLight(0xfff1ff,1.1));
+const hemi=new THREE.HemisphereLight(0xd7e9ff,0x141015,2.0);scene.add(hemi);
+const key=new THREE.DirectionalLight(0xffffff,3.0);key.position.set(-2.2,3.7,1.2);scene.add(key);
+const rim=new THREE.DirectionalLight(0xbdb7ff,1.2);rim.position.set(1.0,2.8,-1.4);scene.add(rim);
+
+// V4.4: two independently configurable rigs, each with five point lights.
+const defaultRig=(azimuth=0)=>({angle:90,azimuth,distance:70,size:30,intensity:100,hue:28,white:true,marker:true,enabled:true});
+const labState={rigs:[defaultRig(0),defaultRig(135)],overlays:false};
+const lightRigs=labState.rigs.map((_,index)=>{
+ const group=new THREE.Group();scene.add(group);
+ const lights=Array.from({length:5},()=>{const l=new THREE.PointLight(0xffffff,0,0,2);group.add(l);return l;});
+ const marker=new THREE.Mesh(new THREE.SphereGeometry(.025,16,12),new THREE.MeshBasicMaterial({color:index?0x8dd7ff:0xffffff,depthTest:false}));
+ marker.renderOrder=100;group.add(marker);
+ return {lights,marker};
+});
+function updateLightLab(){
+ labState.rigs.forEach((state,index)=>{
+  const {lights,marker}=lightRigs[index];
+  const angle=state.angle*Math.PI/180,azimuth=state.azimuth*Math.PI/180;
+  const radius=.28+state.distance/100*1.6;
+  const horizontal=Math.cos(angle)*radius;
+  const x=Math.cos(azimuth)*horizontal,z=Math.sin(azimuth)*horizontal;
+  const y=.18+Math.sin(angle)*radius;
+  const color=new THREE.Color(0xffffff);
+  if(!state.white)color.setHSL(state.hue/360,1,.5);
+  const spread=.005+state.size/100*.27;
+  const total=state.enabled?state.intensity/100*38:0;
+  lights.forEach((light,i)=>{
+   const offset=(i-2)/2;
+   light.position.set(PIVOT_RECORD.x+x+offset*spread*Math.cos(azimuth),y,z+offset*spread*Math.sin(azimuth));
+   light.color.copy(color);light.intensity=total/5;
+  });
+  marker.position.set(PIVOT_RECORD.x+x,y,z);
+  marker.material.color.copy(color);
+  marker.visible=state.enabled&&state.marker;
+ });
+ if(reflectionA)reflectionA.visible=labState.overlays;
+ if(reflectionB)reflectionB.visible=labState.overlays;
+}
+
+function resize(){
+ const rect=viewport.getBoundingClientRect();const w=Math.max(100,Math.floor(rect.width)),h=Math.max(100,Math.floor(rect.height));
+ renderer.setSize(w,h,false);const aspect=w/h;
+ const halfH=Math.max(.91,1.12/aspect);
+ camTop.left=-halfH*aspect;camTop.right=halfH*aspect;camTop.top=halfH;camTop.bottom=-halfH;camTop.updateProjectionMatrix();
+ camInspect.aspect=aspect;camInspect.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(viewport);resize();
+
+const textureLoader=new THREE.TextureLoader();
+function loadTexture(path){const tx=textureLoader.load(path);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return tx;}
+
+function createVinyl(){
+  // Bump-only diagnostic: original color map deliberately omitted.
+  // In the model's normalized units, the actual 332 mm platter has radius 0.731.
+  // Vinyl diameter 304.8 mm maps to radius 0.671 using this scale.
+  vinylMaterial=new THREE.MeshPhysicalMaterial({color:0x101014,roughness:.23,metalness:.08,clearcoat:.65,clearcoatRoughness:.16});
+  const vin=new THREE.Mesh(new THREE.CylinderGeometry(.670,.670,.0055,192),vinylMaterial);
+  vin.name='FORST_VINYL_SINGLE';vin.position.y=.1345;
+  platterPivot.add(vin);
+  updateVinylMaterial();
+  const labelTex=drawLabel('One fine day','VIRTUAL 1210');
+  const label=new THREE.Mesh(new THREE.CylinderGeometry(.193,.193,.0015,128),new THREE.MeshStandardMaterial({map:labelTex,roughness:.72,metalness:0}));
+  label.position.y=.139;label.name='FORST_LABEL';platterPivot.add(label);
+  window.__recordLabel=label;
+  // The actual spindle is small: about 7 mm across, not a chrome disc.
+  const spindle=new THREE.Mesh(new THREE.SphereGeometry(.012,32,20),new THREE.MeshStandardMaterial({color:0xbfc6ce,metalness:.96,roughness:.09}));
+  spindle.position.set(0,.146,0);spindle.scale.y=.85;spindle.name='FORST_CENTER_SPINDLE';
+  platterPivot.add(spindle);
+}
+function drawLabel(name,by){
+  const cnv=document.createElement('canvas');cnv.width=cnv.height=768;
+  const ctx=cnv.getContext('2d');const C=384;
+  ctx.fillStyle='#e6dbd3';ctx.beginPath();ctx.arc(C,C,382,0,TWO_PI);ctx.fill();
+  const grad=ctx.createRadialGradient(250,220,10,C,C,390);grad.addColorStop(0,'rgba(255,255,255,.28)');grad.addColorStop(.8,'rgba(145,130,137,0)');grad.addColorStop(1,'rgba(25,19,25,.07)');ctx.fillStyle=grad;ctx.fill();
+  ctx.strokeStyle='#8c8182';ctx.lineWidth=2;ctx.beginPath();ctx.arc(C,C,369,0,TWO_PI);ctx.stroke();
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#26212a';
+  ctx.font='700 63px system-ui,Arial,sans-serif';ctx.fillText('PROMO ONLY',C,264);
+  ctx.font='600 35px system-ui,Arial,sans-serif';ctx.fillText(by.slice(0,20).toUpperCase(),C,345);
+  ctx.font='italic 49px Georgia,serif';const words=name.length>24?name.slice(0,22)+'…':name;ctx.fillText(words,C,532,680);
+  const g=ctx.createRadialGradient(360,352,3,382,382,14);g.addColorStop(0,'#000');g.addColorStop(1,'#6d6168');ctx.fillStyle=g;ctx.beginPath();ctx.arc(C,C,15,0,TWO_PI);ctx.fill();
+  const tx=new THREE.CanvasTexture(cnv);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=4;return tx;
+}
+function updateLabel(name,by){if(!window.__recordLabel)return;const m=window.__recordLabel.material;const old=m.map;m.map=drawLabel(name,by);m.needsUpdate=true;old?.dispose();}
+
+function createGlowTexture(){
+ const size=256,c=document.createElement('canvas');c.width=c.height=size;let ctx=c.getContext('2d');
+ const grad=ctx.createRadialGradient(128,128,6,128,128,128);grad.addColorStop(0,'rgba(255,83,60,.85)');grad.addColorStop(.22,'rgba(240,41,38,.44)');grad.addColorStop(.6,'rgba(196,15,45,.11)');grad.addColorStop(1,'rgba(170,10,20,0)');
+ ctx.fillStyle=grad;ctx.fillRect(0,0,size,size);return new THREE.CanvasTexture(c);
+}
+function createReflections(){
+ const reflectGroup=new THREE.Group();reflectGroup.name='FORST_FIXED_LIGHTS';reflectGroup.position.set(PIVOT_RECORD.x,0,PIVOT_RECORD.z);scene.add(reflectGroup);
+ function beam(file){
+   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1.34,1.34),new THREE.MeshBasicMaterial({map:loadTexture(file),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,opacity:.70,toneMapped:false}));
+   mesh.rotation.x=-Math.PI/2;mesh.position.y=.141;mesh.renderOrder=10;reflectGroup.add(mesh);return mesh;
+ }
+ reflectionA=beam('./assets/neon_1.png');reflectionB=beam('./assets/neon_2.png');
+ const stGroup=new THREE.Group();stGroup.name='FORST_STROBE_MASK';stGroup.position.set(PIVOT_RECORD.x,0,PIVOT_RECORD.z);scene.add(stGroup);
+ strobeBlur=new THREE.Mesh(new THREE.PlaneGeometry(1.465,1.465),new THREE.MeshBasicMaterial({map:loadTexture('./assets/strobe_blurred_ring.png'),transparent:true,depthWrite:false,side:THREE.DoubleSide,opacity:.98}));
+ strobeBlur.rotation.x=-Math.PI/2;strobeBlur.position.y=.141;strobeBlur.renderOrder=9;stGroup.add(strobeBlur);
+ strobeDots=new THREE.Group();strobeDots.name='FOUR_STROBE_DOT_ROWS';stGroup.add(strobeDots);
+ // Four physically distributed rings. Outside the stationary red mask, all resolved dots are hidden by the blur texture.
+ const rings=[{r:.692,n:96,size:.0031},{r:.703,n:120,size:.0028},{r:.713,n:144,size:.0025},{r:.723,n:168,size:.0023}];
+ const c=2.69,half=.14;
+ for(const row of rings){
+   const material=new THREE.MeshBasicMaterial({color:0xff8877,toneMapped:false});
+   const sphere=new THREE.SphereGeometry(row.size,10,8);
+   const positions=[];
+   for(let i=0;i<row.n;i++){
+     const angle=i*TWO_PI/row.n;
+     // shortest angle from fixed red strobe mask
+     let dif=Math.atan2(Math.sin(angle-c),Math.cos(angle-c));
+     if(Math.abs(dif)<half)positions.push(angle);
+   }
+   const mesh=new THREE.InstancedMesh(sphere,material,positions.length);
+   const dummy=new THREE.Object3D();
+   positions.forEach((angle,i)=>{dummy.position.set(row.r*Math.cos(angle),.146,row.r*Math.sin(angle));dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});
+   mesh.instanceMatrix.needsUpdate=true;mesh.renderOrder=11;strobeDots.add(mesh);
+ }
+ const glow=new THREE.Mesh(new THREE.PlaneGeometry(.31,.31),new THREE.MeshBasicMaterial({map:createGlowTexture(),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));
+ glow.rotation.x=-Math.PI/2;glow.position.set(-.65,.148,.30);glow.renderOrder=12;stGroup.add(glow);
+ strobeBlur.visible=false;strobeDots.visible=false;
+}
+
+function updateGraphics(delta){
+ if(!platterPivot||!armPivot)return;
+ if(isPlaying){
+   totalRotation -= TWO_PI*(RPM/60)*delta;
+   displayAngle = totalRotation % TWO_PI;
+ }
+ platterPivot.rotation.y=displayAngle;
+ const length=isDemo?DEMO_DURATION:(audio.duration||DEMO_DURATION);
+ const time=isDemo?demoElapsed:Math.min(audio.currentTime||0,length);
+ const progress=THREE.MathUtils.clamp(time/Math.max(1,length),0,1);
+ armPivot.rotation.y=THREE.MathUtils.lerp(ANGLE_OUTER,ANGLE_INNER,progress);
+ const phase=-displayAngle;
+ reflectionA.position.x=.006*Math.sin(phase+.3);
+ reflectionA.position.z=.006*Math.cos(phase+.18);
+ reflectionA.rotation.z=.004*Math.sin(phase+1.3);
+ reflectionB.position.x=.0055*Math.sin(phase+1.7);
+ reflectionB.position.z=.0045*Math.cos(phase+.92);
+ reflectionB.rotation.z=.003*Math.sin(phase+.2);
+ strobeBlur.visible=isPlaying;strobeDots.visible=isPlaying;
+ if(isDemo && isPlaying){demoElapsed=Math.min(DEMO_DURATION,demoElapsed+delta);if(demoElapsed>=DEMO_DURATION)stopPlayback();}
+ if(document.activeElement!==seek){seek.max=String(length);seek.value=String(time)}
+ clock.textContent=readTime(time);durationEl.textContent=readTime(length);
+}
+
+const loader=new GLTFLoader();
+loader.load('./models/SL1210_MK2_split.glb',glb=>{
+  splitModel=glb.scene;splitModel.name='SL1210MK2_ORIGINAL_MESHES';scene.add(splitModel);
+  platterPivot=splitModel.getObjectByName('PIVOT_DISC');armPivot=splitModel.getObjectByName('PIVOT_TONEARM');
+  if(!platterPivot||!armPivot)throw new Error('Manglende pivot i GLB-filen');
+  createVinyl();createReflections();updateLightLab();
+  interactiveReady=true;window.__forstLoaded=true;viewport.classList.add('is-3d');loadStatus.style.display='none';
+  playBtn.disabled=false;resize();
+},xhr=>{
+  if(xhr.total>0)loadStatus.textContent=`Indlæser 3D-model · ${Math.round(xhr.loaded/xhr.total*100)} %`;
+},err=>{
+  console.error('GLB indlæsning mislykkedes',err);loadStatus.textContent='3D-modellen kunne ikke indlæses. Kontrollér serverforbindelsen.';
+});
+
+function readTime(seconds){if(!Number.isFinite(seconds))return'0:00';const s=Math.floor(Math.max(0,seconds));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function stopPlayback(){isPlaying=false;audio.pause();playIcon.textContent='▶';playBtn.setAttribute('aria-label','Afspil');info.textContent=isDemo?'Visuel demo uden lyd · vælg lydfiler nedenfor':'Pause · tryk på Play for at fortsætte'}
+async function togglePlayback(){
+ if(isPlaying){stopPlayback();return}
+ if(!interactiveReady){info.textContent='3D er endnu ikke klar. Siden kræver en rigtig HTTPS-adresse med WebGL.';return}
+ if(isDemo){if(demoElapsed>=DEMO_DURATION)demoElapsed=0;isPlaying=true;info.textContent='Visuel demo: tonearmen følger én single på 3 minutter';}
+ else {try {if(audio.currentTime>=audio.duration-.1)audio.currentTime=0;await audio.play();isPlaying=true;info.textContent='Afspiller valgt lydfil'}catch(err){console.error(err);info.textContent='Lyden kunne ikke startes. Prøv i Safari fra en webadresse.';return}}
+ playIcon.textContent='Ⅱ';playBtn.setAttribute('aria-label','Pause');
+}
+playBtn.addEventListener('click',togglePlayback);
+audio.addEventListener('ended',()=>{stopPlayback();if(!isDemo)info.textContent='Tracket er slut · tonearmen er ved den inderste rille'});
+audio.addEventListener('pause',()=>{if(!isDemo&&isPlaying)stopPlayback()});
+audio.addEventListener('loadedmetadata',()=>{seek.max=String(audio.duration||DEMO_DURATION);durationEl.textContent=readTime(audio.duration)});
+seek.addEventListener('input',e=>{const t=Number(e.target.value)||0;if(isDemo)demoElapsed=t;else if(Number.isFinite(audio.duration))audio.currentTime=Math.max(0,Math.min(t,audio.duration));});
+
+function drawTracks(){
+ trackList.textContent='';
+ const demo=document.createElement('button');demo.type='button';demo.className='track'+(isDemo?' active':'');demo.innerHTML='00 <span>One fine day <small>Demo · 3:00 uden lyd</small></span><span class="track-arrow">'+(isDemo?'●':'›')+'</span>';demo.addEventListener('click',()=>selectTrack(-1));trackList.appendChild(demo);
+ tracks.forEach((track,i)=>{
+ const btn=document.createElement('button');btn.type='button';btn.className='track'+(i===selectedIndex&&!isDemo?' active':'');
+ const span=document.createElement('span');span.textContent=track.name;const sm=document.createElement('small');sm.textContent='Lokal lydfil';span.appendChild(sm);
+ btn.append(String(i+1).padStart(2,'0')+' ',span);const mark=document.createElement('span');mark.className='track-arrow';mark.textContent=i===selectedIndex&&!isDemo?'●':'›';btn.appendChild(mark);
+ btn.addEventListener('click',()=>selectTrack(i));trackList.appendChild(btn)
+ });
+}
+function selectTrack(i){
+ stopPlayback();audio.removeAttribute('src');audio.load();
+ selectedIndex=i;isDemo=i<0;
+ if(isDemo){demoElapsed=0;title.textContent='One fine day';artist.innerHTML='DEMO <span>·</span> 33⅓ RPM';durationEl.textContent='3:00';updateLabel('One fine day','VIRTUAL 1210');}
+ else {const t=tracks[i];audio.src=t.url;audio.load();title.textContent=t.name;artist.innerHTML='DIN SINGLE <span>·</span> 33⅓ RPM';updateLabel(t.name,'VIRTUAL 1210');info.textContent='Klar til afspilning · én vinyl pr. track'}
+ seek.value='0';drawTracks();
+}
+$('#audioFiles').addEventListener('change',e=>{
+ const items=Array.from(e.target.files||[]);
+ for(const file of items){const url=URL.createObjectURL(file);objectURLs.push(url);tracks.push({name:file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' '),url})}
+ if(items.length)selectTrack(tracks.length-items.length);
+ e.target.value='';
+});
+window.addEventListener('beforeunload',()=>objectURLs.forEach(u=>URL.revokeObjectURL(u)));
+$('#prev').addEventListener('click',()=>selectTrack(selectedIndex<0?Math.max(-1,tracks.length-1):Math.max(-1,selectedIndex-1)));
+$('#next').addEventListener('click',()=>selectTrack(tracks.length?(selectedIndex+1)%tracks.length:-1));
+
+topBtn.addEventListener('click',()=>{
+ inspect=false;activeCam=camTop;orbit.object=camTop;orbit.enableRotate=false;orbit.enablePan=true;orbit.target.set(0,0,0);camTop.position.set(0,4.2,.00001);camTop.up.set(0,0,-1);camTop.lookAt(0,0,0);orbit.update();
+ topBtn.classList.add('on');threeBtn.classList.remove('on');viewTag.textContent='SET OVENFRA · ORTOGRAFISK';renderer.domElement.style.touchAction='pan-y';resize();
+});
+threeBtn.addEventListener('click',()=>{
+ inspect=true;activeCam=camInspect;orbit.object=camInspect;orbit.enableRotate=true;orbit.enablePan=true;orbit.target.set(0,0,0);camInspect.position.set(2.3,2.35,2.4);camInspect.lookAt(0,0,0);orbit.update();
+ threeBtn.classList.add('on');topBtn.classList.remove('on');viewTag.textContent='3D INSPEKTION · TRÆK FOR AT DREJE';renderer.domElement.style.touchAction='none';resize();
+});
+drawTracks();
+
+const bumpInput=$('#bumpInput'), bumpSlider=$('#bumpStrength'), bumpValue=$('#bumpValue'), bumpStatus=$('#bumpStatus');
+const contrastSlider=$('#bumpContrast'),contrastValue=$('#contrastValue'),toggle=$('#bumpToggle');
+let originalPixels=null,sourceSize=null;
+function applyBumpSettings(){
+ const scale=Number(bumpSlider.value);
+ bumpValue.textContent=scale.toFixed(3);
+ contrastValue.textContent=contrastSlider.value+'×';
+ if(vinylMaterial)vinylMaterial.bumpScale=toggle.checked?scale:0;
+}
+function updateBumpTexture(){
+ if(!originalPixels||!sourceSize)return;
+ const {w,h,min,max}=sourceSize;
+ const contrast=Number(contrastSlider.value);
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ const img=ctx.createImageData(w,h);
+ const pixels=img.data;
+ const range=Math.max(1,max-min);
+ // Original grayscale values are often only 0..17. Expand their
+ // dynamic range for an explicit visual diagnostic, without changing the source file.
+ const gain=contrast===1?1:contrast;
+ for(let i=0;i<pixels.length;i+=4){
+   const raw=originalPixels[i];
+   const value=contrast===1?raw:Math.min(255,Math.max(0,Math.round((raw-min)*255/range*gain)));
+   pixels[i]=pixels[i+1]=pixels[i+2]=value;pixels[i+3]=255;
+ }
+ ctx.putImageData(img,0,0);
+ const tx=new THREE.CanvasTexture(canvas);
+ tx.colorSpace=THREE.NoColorSpace;
+ tx.wrapS=THREE.ClampToEdgeWrapping;tx.wrapT=THREE.ClampToEdgeWrapping;
+ tx.minFilter=THREE.LinearMipmapLinearFilter;tx.magFilter=THREE.LinearFilter;
+ tx.generateMipmaps=true;tx.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ if(!vinylMaterial)throw Error('3D-modellen er ikke klar endnu');
+ const previous=currentBump;currentBump=tx;
+ vinylMaterial.bumpMap=tx;vinylMaterial.needsUpdate=true;
+ applyBumpSettings();previous?.dispose();
+ bumpStatus.textContent='Bumpmap AKTIV · '+sourceSize.name+' · '+sourceSize.originalW+'×'+sourceSize.originalH+' → '+w+'×'+h+' · originalt gråområde '+min+'–'+max+'/255 · kontrast '+contrast+'×. Originalfilen er uændret.';
+}
+bumpSlider.addEventListener('input',applyBumpSettings);
+toggle.addEventListener('change',applyBumpSettings);
+contrastSlider.addEventListener('input',()=>{contrastValue.textContent=contrastSlider.value+'×';if(originalPixels)updateBumpTexture();});
+bumpInput.addEventListener('change',async()=>{
+ const file=bumpInput.files?.[0];if(!file)return;
+ bumpStatus.textContent='Indlæser '+file.name+' …';
+ try{
+  if(!vinylMaterial)throw Error('Vent til 3D-modellen er indlæst');
+  const bitmap=await createImageBitmap(file);
+  const originalW=bitmap.width,originalH=bitmap.height;
+  const maxSide=2048,ratio=Math.min(1,maxSide/Math.max(originalW,originalH));
+  const w=Math.round(originalW*ratio),h=Math.round(originalH*ratio);
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false});
+  ctx.drawImage(bitmap,0,0,w,h);bitmap.close();
+  const data=ctx.getImageData(0,0,w,h);
+  let min=255,max=0;
+  // Sample all red-channel values; source is a grayscale PNG.
+  for(let i=0;i<data.data.length;i+=4){const v=data.data[i];if(v<min)min=v;if(v>max)max=v;}
+  originalPixels=data.data;sourceSize={w,h,min,max,name:file.name,originalW,originalH};
+  updateBumpTexture();
+ }catch(err){console.error(err);bumpStatus.textContent='FEJL: '+err.message;}
+});
+applyBumpSettings();
+
+// V4.4: independent light rigs and vinyl material controls.
+const rigKeys=['angle','azimuth','distance','size','intensity','hue'];
+const materialDefaults={roughness:.23,metalness:.08,clearcoat:.65,clearcoatRoughness:.16};
+const materialState={...materialDefaults};
+function updateVinylMaterial(){
+ if(!vinylMaterial)return;
+ Object.assign(vinylMaterial,materialState);
+}
+function renderLabControls(){
+ labState.rigs.forEach((state,index)=>{
+  const prefix='lab'+(index+1);
+  rigKeys.forEach(key=>{
+   const input=$('#'+prefix+key),output=$('#'+prefix+key+'Value');
+   input.value=state[key];output.textContent=state[key]+(['angle','azimuth','hue'].includes(key)?'°':'%');
+  });
+  for(const key of ['white','marker','enabled'])$('#'+prefix+key).checked=state[key];
+  $('#'+prefix+'Swatch').style.backgroundColor=state.white?'#fff':'hsl('+state.hue+' 100% 50%)';
+ });
+ $('#labOverlays').checked=labState.overlays;
+ for(const [key,value] of Object.entries(materialState)){
+  $('#mat'+key).value=value;
+  $('#mat'+key+'Value').textContent=value.toFixed(2);
+ }
+ updateLightLab();updateVinylMaterial();
+}
+labState.rigs.forEach((state,index)=>{
+ const prefix='lab'+(index+1);
+ rigKeys.forEach(key=>$('#'+prefix+key).addEventListener('input',e=>{state[key]=Number(e.target.value);renderLabControls();}));
+ for(const key of ['white','marker','enabled'])$('#'+prefix+key).addEventListener('change',e=>{state[key]=e.target.checked;renderLabControls();});
+});
+$('#labOverlays').addEventListener('change',e=>{labState.overlays=e.target.checked;updateLightLab();});
+Object.keys(materialDefaults).forEach(key=>$('#mat'+key).addEventListener('input',e=>{materialState[key]=Number(e.target.value);renderLabControls();}));
+$('#matReset').addEventListener('click',()=>{Object.assign(materialState,materialDefaults);renderLabControls();});
+$('#labReset').addEventListener('click',()=>{
+ labState.rigs=[defaultRig(0),defaultRig(135)];
+ // Event listeners retain references to rig objects: update their properties in place.
+ labState.rigs.forEach((v,i)=>Object.assign(rigObjects[i],v));
+ labState.rigs=rigObjects;labState.overlays=false;
+ Object.assign(materialState,materialDefaults);
+ renderLabControls();$('#labStatus').textContent='Lys og vinylmateriale nulstillet.';
+});
+const rigObjects=labState.rigs;
+const presetKey='virtual1210-light-lab-v44';
+function snapshotLab(){return {rigs:labState.rigs.map(r=>({...r})),overlays:labState.overlays,material:{...materialState},bump:{strength:Number(bumpSlider.value),contrast:Number(contrastSlider.value),enabled:toggle.checked}};}
+function restoreLab(stored){
+ if(Array.isArray(stored.rigs))stored.rigs.slice(0,2).forEach((saved,i)=>{
+  for(const key of rigKeys)if(Number.isFinite(saved[key])){
+   const input=$('#lab'+(i+1)+key);
+   labState.rigs[i][key]=THREE.MathUtils.clamp(saved[key],Number(input.min),Number(input.max));
+  }
+  for(const key of ['white','marker','enabled'])if(typeof saved[key]==='boolean')labState.rigs[i][key]=saved[key];
+ });
+ if(typeof stored.overlays==='boolean')labState.overlays=stored.overlays;
+ if(stored.material)for(const key of Object.keys(materialDefaults))if(Number.isFinite(stored.material[key]))materialState[key]=THREE.MathUtils.clamp(stored.material[key],0,1);
+ if(stored.bump){
+  if(Number.isFinite(stored.bump.strength))bumpSlider.value=stored.bump.strength;
+  if(Number.isFinite(stored.bump.contrast))contrastSlider.value=stored.bump.contrast;
+  if(typeof stored.bump.enabled==='boolean')toggle.checked=stored.bump.enabled;
+  if(originalPixels)updateBumpTexture();applyBumpSettings();
+ }
+ renderLabControls();
+}
+for(let n=1;n<=3;n++){
+ const key=presetKey+'-setting-'+n;
+ $('#setting'+n+'Save').addEventListener('click',()=>{
+  try{localStorage.setItem(key,JSON.stringify(snapshotLab()));$('#labStatus').textContent='Setting '+n+' gemt (inkl. bump-indstillinger).';}
+  catch(err){$('#labStatus').textContent='Kunne ikke gemme: '+err.message;}
+ });
+ $('#setting'+n+'Load').addEventListener('click',()=>{
+  try{const raw=localStorage.getItem(key);if(!raw){$('#labStatus').textContent='Setting '+n+' er tom.';return;}restoreLab(JSON.parse(raw));$('#labStatus').textContent='Setting '+n+' indlæst.';}
+  catch(err){$('#labStatus').textContent='Kunne ikke hente: '+err.message;}
+ });
+}
+$('#labCollapse').addEventListener('click',()=>{
+ const panel=$('#labPanelBody');const collapsed=panel.hidden=!panel.hidden;
+ $('#labCollapse').textContent=collapsed?'Vis Light Lab':'Skjul Light Lab';
+});
+$('#labSave').addEventListener('click',()=>{
+ try{localStorage.setItem(presetKey,JSON.stringify({rigs:labState.rigs,overlays:labState.overlays,material:materialState}));$('#labStatus').textContent='Begge lys og vinylmaterialet gemt i denne browser.';}
+ catch(err){$('#labStatus').textContent='Kunne ikke gemme: '+err.message;}
+});
+$('#labLoad').addEventListener('click',()=>{
+ try{
+  const raw=localStorage.getItem(presetKey);
+  if(!raw){$('#labStatus').textContent='Ingen gemte indstillinger i denne browser.';return;}
+  const stored=JSON.parse(raw);
+  if(Array.isArray(stored.rigs))stored.rigs.slice(0,2).forEach((saved,i)=>{
+   for(const key of rigKeys)if(Number.isFinite(saved[key])){
+    const input=$('#lab'+(i+1)+key);
+    labState.rigs[i][key]=THREE.MathUtils.clamp(saved[key],Number(input.min),Number(input.max));
+   }
+   for(const key of ['white','marker','enabled'])if(typeof saved[key]==='boolean')labState.rigs[i][key]=saved[key];
+  });
+  if(typeof stored.overlays==='boolean')labState.overlays=stored.overlays;
+  if(stored.material)for(const key of Object.keys(materialDefaults))if(Number.isFinite(stored.material[key]))materialState[key]=THREE.MathUtils.clamp(stored.material[key],0,1);
+  renderLabControls();$('#labStatus').textContent='Begge lys og vinylmaterialet indlæst.';
+ }catch(err){$('#labStatus').textContent='Kunne ikke indlæse: '+err.message;}
+});
+renderLabControls();
+
+// Read-only diagnostics for the private automated test.
+// Real geometry is inspected here rather than inferred from a timer or screenshot.
+window.__forstInspectMechanics=()=>({
+  loaded: interactiveReady,
+  playing: isPlaying,
+  mode: isDemo?'demo':'audio',
+  recordRevolutions: -totalRotation/TWO_PI,
+  recordAngle: platterPivot?.rotation.y ?? null,
+  armAngle: armPivot?.rotation.y ?? null,
+  trackSeconds: isDemo?demoElapsed:(audio.currentTime||0),
+  camera: inspect?'3d':'top'
+});
+
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.max(0,(now-lastFrame)/1000);lastFrame=now;
+ if(interactiveReady){updateGraphics(dt);orbit.update();renderer.render(scene,activeCam)}
+}
+requestAnimationFrame(animate);
