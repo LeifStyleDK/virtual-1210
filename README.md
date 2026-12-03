@@ -2,18 +2,24 @@
 
 Interaktiv Technics SL-1210MK2-vinylafspiller til web. **Én single = én plade.**
 
-## Prøv udviklingsvisningen
+## Sådan aktiveres den rigtige webadresse
 
-[**Åbn Virtual 1210 – forsøgsvisning**](https://raw.githack.com/LeifStyleDK/virtual-1210/main/index.html)
+Hele afspilleren ligger nu klar til en statisk webhost. GitHub tillader ikke den tilknyttede app at **aktivere GitHub Pages**, så ejeren skal gøre dette én gang:
 
-Denne adresse bruger **raw.githack**, en uafhængig tredjeparts-HTML-proxy til offentlige GitHub-filer. Den er beregnet til udvikling og **er endnu ikke verificeret på en fysisk iPhone i Safari**. GitHub Pages er endnu ikke aktiveret.
+1. Åbn [Settings → Pages for Virtual 1210](https://github.com/LeifStyleDK/virtual-1210/settings/pages).
+2. Under **Build and deployment**, vælg **Source: Deploy from a branch**.
+3. Vælg **Branch: main** og **Folder: / (root)**, og tryk **Save**.
+
+Når GitHub Pages selv har meldt udgivelsen klar, vil standardadressen normalt være `https://leifstyledk.github.io/virtual-1210/`. **Den er ikke verificeret som aktiv endnu.**
+
+Alternativet [raw.githack](https://raw.githack.com/LeifStyleDK/virtual-1210/main/index.html) er ikke tilstrækkeligt pålideligt som testadresse: en ekstern automatiseret test blev mødt med HTTP 403 (Cloudflare-blokering), selv om afspilleren bestod lokal browser-test.
 
 ## Status — 3. december 2026
 
 - Hele V4-webprojektet er kopieret fra det oprindelige private repository: HTML, CSS, JS, alle billedaktiver og den **originale GLB-3D-model**.
 - 3D-modellen er verificeret via Git-objektets SHA (`1facbac191c7fc0e844e79d7e8cc11a6c56e029b`) og GLB-formatkontrol.
-- Der er installeret en automatisk browser-test under GitHub Actions, som afprøver mobilvisning, WebGL, Play/Pause, 33⅓ RPM og tonearmsbevægelse.
-- En rigtig GitHub Pages-side kræver, at repository-ejeren **én gang** vælger `Settings → Pages → Build and deployment → Source = GitHub Actions`. Derefter kan workflowet `Deploy Virtual 1210 public preview` køres manuelt under `Actions`.
+- Den automatiske lokale Chromium/WebGL-test **bestod den 3. december 2026**: mobilvisning, WebGL, Play/Pause, pladens rotation, tonearm og kameraskift.
+- GitHub Pages-afspilning på HTTPS og fysisk Safari/iPhone er endnu ikke verificeret. Brug ovenstående aktivering fra branch.
 
 ## Funktioner
 
