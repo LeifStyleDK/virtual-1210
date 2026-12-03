@@ -195,7 +195,7 @@ loader.load('./models/SL1210_MK2_split.glb',glb=>{
   splitModel=glb.scene;splitModel.name='SL1210MK2_ORIGINAL_MESHES';scene.add(splitModel);
   platterPivot=splitModel.getObjectByName('PIVOT_DISC');armPivot=splitModel.getObjectByName('PIVOT_TONEARM');
   if(!platterPivot||!armPivot)throw new Error('Manglende pivot i GLB-filen');
-  createVinyl();createReflections();
+  createVinyl();createReflections();updateLightLab();
   interactiveReady=true;window.__forstLoaded=true;viewport.classList.add('is-3d');loadStatus.style.display='none';
   playBtn.disabled=false;resize();
 },xhr=>{
