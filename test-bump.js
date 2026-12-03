@@ -65,7 +65,7 @@ const textureLoader=new THREE.TextureLoader();
 function loadTexture(path){const tx=textureLoader.load(path);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return tx;}
 
 function createVinyl(){
-  const tex=loadTexture('./assets/vinyl_noise_radial.png');
+  // Bump-only diagnostic: original color map deliberately omitted.
   // In the model's normalized units, the actual 332 mm platter has radius 0.731.
   // Vinyl diameter 304.8 mm maps to radius 0.671 using this scale.
   vinylMaterial=new THREE.MeshPhysicalMaterial({color:0x101014,roughness:.23,metalness:.08,clearcoat:.65,clearcoatRoughness:.16});
@@ -226,36 +226,67 @@ threeBtn.addEventListener('click',()=>{
 drawTracks();
 
 const bumpInput=$('#bumpInput'), bumpSlider=$('#bumpStrength'), bumpValue=$('#bumpValue'), bumpStatus=$('#bumpStatus');
-bumpSlider.addEventListener('input',()=>{
- const v=Number(bumpSlider.value);bumpValue.textContent=v.toFixed(4);
- if(vinylMaterial)vinylMaterial.bumpScale=v;
-});
+const contrastSlider=$('#bumpContrast'),contrastValue=$('#contrastValue'),toggle=$('#bumpToggle');
+let originalPixels=null,sourceSize=null;
+function applyBumpSettings(){
+ const scale=Number(bumpSlider.value);
+ bumpValue.textContent=scale.toFixed(3);
+ contrastValue.textContent=contrastSlider.value+'×';
+ if(vinylMaterial)vinylMaterial.bumpScale=toggle.checked?scale:0;
+}
+function updateBumpTexture(){
+ if(!originalPixels||!sourceSize)return;
+ const {w,h,min,max}=sourceSize;
+ const contrast=Number(contrastSlider.value);
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ const img=ctx.createImageData(w,h);
+ const pixels=img.data;
+ const range=Math.max(1,max-min);
+ // Original grayscale values are often only 0..17. Expand their
+ // dynamic range for an explicit visual diagnostic, without changing the source file.
+ const gain=contrast===1?1:contrast;
+ for(let i=0;i<pixels.length;i+=4){
+   const raw=originalPixels[i];
+   const value=contrast===1?raw:Math.min(255,Math.max(0,Math.round((raw-min)*255/range*gain)));
+   pixels[i]=pixels[i+1]=pixels[i+2]=value;pixels[i+3]=255;
+ }
+ ctx.putImageData(img,0,0);
+ const tx=new THREE.CanvasTexture(canvas);
+ tx.colorSpace=THREE.NoColorSpace;
+ tx.wrapS=THREE.ClampToEdgeWrapping;tx.wrapT=THREE.ClampToEdgeWrapping;
+ tx.minFilter=THREE.LinearMipmapLinearFilter;tx.magFilter=THREE.LinearFilter;
+ tx.generateMipmaps=true;tx.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ if(!vinylMaterial)throw Error('3D-modellen er ikke klar endnu');
+ const previous=currentBump;currentBump=tx;
+ vinylMaterial.bumpMap=tx;vinylMaterial.needsUpdate=true;
+ applyBumpSettings();previous?.dispose();
+ bumpStatus.textContent='Bumpmap AKTIV · '+sourceSize.name+' · '+sourceSize.originalW+'×'+sourceSize.originalH+' → '+w+'×'+h+' · originalt gråområde '+min+'–'+max+'/255 · kontrast '+contrast+'×. Originalfilen er uændret.';
+}
+bumpSlider.addEventListener('input',applyBumpSettings);
+toggle.addEventListener('change',applyBumpSettings);
+contrastSlider.addEventListener('input',()=>{contrastValue.textContent=contrastSlider.value+'×';if(originalPixels)updateBumpTexture();});
 bumpInput.addEventListener('change',async()=>{
  const file=bumpInput.files?.[0];if(!file)return;
  bumpStatus.textContent='Indlæser '+file.name+' …';
  try{
+  if(!vinylMaterial)throw Error('Vent til 3D-modellen er indlæst');
   const bitmap=await createImageBitmap(file);
-  const maxSide=4096, ratio=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
-  const w=Math.round(bitmap.width*ratio),h=Math.round(bitmap.height*ratio);
+  const originalW=bitmap.width,originalH=bitmap.height;
+  const maxSide=2048,ratio=Math.min(1,maxSide/Math.max(originalW,originalH));
+  const w=Math.round(originalW*ratio),h=Math.round(originalH*ratio);
   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-  const ctx=canvas.getContext('2d',{alpha:false});
+  const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false});
   ctx.drawImage(bitmap,0,0,w,h);bitmap.close();
-  const tx=new THREE.CanvasTexture(canvas);
-  tx.colorSpace=THREE.NoColorSpace;
-  tx.wrapS=THREE.ClampToEdgeWrapping;tx.wrapT=THREE.ClampToEdgeWrapping;
-  tx.minFilter=THREE.LinearMipmapLinearFilter;tx.magFilter=THREE.LinearFilter;
-  tx.generateMipmaps=true;
-  tx.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-  if(!vinylMaterial)throw Error('3D-modellen er ikke klar endnu');
-  const previous=currentBump;currentBump=tx;
-  vinylMaterial.bumpMap=tx;vinylMaterial.bumpScale=Number(bumpSlider.value);
-  vinylMaterial.needsUpdate=true;previous?.dispose();
-  bumpStatus.textContent='Aktiv: '+file.name+' · '+bitmap.width+'×'+bitmap.height+' → '+w+'×'+h+' (GPU). Filen forlader ikke din enhed.';
- }catch(err){console.error(err);bumpStatus.textContent='Kunne ikke indlæse filen: '+err.message;}
+  const data=ctx.getImageData(0,0,w,h);
+  let min=255,max=0;
+  // Sample all red-channel values; source is a grayscale PNG.
+  for(let i=0;i<data.data.length;i+=4){const v=data.data[i];if(v<min)min=v;if(v>max)max=v;}
+  originalPixels=data.data;sourceSize={w,h,min,max,name:file.name,originalW,originalH};
+  updateBumpTexture();
+ }catch(err){console.error(err);bumpStatus.textContent='FEJL: '+err.message;}
 });
-$('#bumpToggle').addEventListener('change',e=>{
- if(vinylMaterial)vinylMaterial.bumpScale=e.target.checked?Number(bumpSlider.value):0;
-});
+applyBumpSettings();
 
 // Read-only diagnostics for the private automated test.
 // Real geometry is inspected here rather than inferred from a timer or screenshot.
