@@ -23,9 +23,9 @@
         <h1>Virtual 1210</h1>
         <p class="subtitle">One track. One vinyl. · 3D-afspiller</p>
       </div>
-      <span class="build">V4.2 <span class="dot">●</span> BUMPMAP TEST</span>
+      <span class="build">V4.2b <span class="dot">●</span> BUMPMAP TEST</span>
     </header>
-    <section class="bump-panel" style="padding:16px;margin:12px 0;background:#191922;border:1px solid #49445d;border-radius:12px;color:#eee"><strong>Vinyl bumpmap – lokal test</strong><p style="margin:8px 0">Vælg din originale PNG (eller ZIP-filen udpakket). Filen indlæses kun i browseren, ikke på serveren.</p><input type="file" id="bumpInput" accept="image/png,image/webp,image/jpeg" style="max-width:100%;margin:8px 0"><label style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">Bumpstyrke <input type="range" id="bumpStrength" min="0" max="0.08" step="0.001" value="0.012"><output id="bumpValue">0.0120</output></label><label style="display:block;margin:10px 0"><input type="checkbox" id="bumpToggle" checked> Bumpmap slået til</label><p id="bumpStatus" style="font-size:13px;color:#c4c0cf">Venter på PNG. Pladen er sort, indtil bumpmap er valgt.</p></section><section class="layout" aria-label="3D-afspiller">
+    <section class="bump-panel" style="padding:16px;margin:12px 0;background:#191922;border:1px solid #49445d;border-radius:12px;color:#eee"><strong>Vinyl bumpmap – lokal test</strong><p style="margin:8px 0">Vælg din originale PNG (eller ZIP-filen udpakket). Filen indlæses kun i browseren, ikke på serveren.</p><input type="file" id="bumpInput" accept="image/png,image/webp,image/jpeg" style="max-width:100%;margin:8px 0"><label style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">Bumpstyrke <input type="range" id="bumpStrength" min="0" max="2" step="0.005" value="0.25"><output id="bumpValue">0.250</output></label><label style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0">Kontrastforstærkning <input type="range" id="bumpContrast" min="1" max="4" step="1" value="2"><output id="contrastValue">2×</output></label><label style="display:block;margin:10px 0"><input type="checkbox" id="bumpToggle" checked> Bumpmap slået til</label><p id="bumpStatus" style="font-size:13px;color:#c4c0cf">Venter på PNG. Vælg filen og prøv 0 kontra 2 i bumpstyrke, mens du ser pladen i 3D.</p></section><section class="layout" aria-label="3D-afspiller">
       <div class="scene-wrap">
         <div class="viewport" id="viewport" aria-label="3D-pladespilleren">
           <img class="fallback" id="fallback" src="./previews/poster.jpg" alt="Forhåndsvisning af SL-1210MK2-pladespilleren" />
@@ -74,6 +74,6 @@
       }
     }, 10000);
   </script>
-  <script type="module" src="./test-bump.js"></script>
+  <script type="module" src="./test-bump.js?v=42b"></script>
 </body>
 </html>
